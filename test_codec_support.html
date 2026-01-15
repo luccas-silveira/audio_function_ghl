@@ -1,0 +1,184 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teste de Suporte a Codecs de Áudio</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            max-width: 800px;
+            margin: 50px auto;
+            padding: 20px;
+            background: #f5f5f5;
+        }
+        .container {
+            background: white;
+            padding: 30px;
+            border-radius: 12px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        h1 {
+            color: #1F2937;
+            margin-bottom: 10px;
+        }
+        .subtitle {
+            color: #6B7280;
+            margin-bottom: 30px;
+        }
+        .codec-test {
+            display: flex;
+            align-items: center;
+            padding: 12px;
+            margin: 8px 0;
+            border-radius: 8px;
+            background: #F9FAFB;
+            border-left: 4px solid #E5E7EB;
+        }
+        .codec-test.supported {
+            background: #ECFDF5;
+            border-left-color: #10B981;
+        }
+        .codec-test.not-supported {
+            background: #FEF2F2;
+            border-left-color: #DC2626;
+        }
+        .codec-name {
+            flex: 1;
+            font-family: 'Monaco', 'Courier New', monospace;
+            font-size: 14px;
+            color: #374151;
+        }
+        .codec-status {
+            font-weight: 600;
+            padding: 4px 12px;
+            border-radius: 6px;
+            font-size: 13px;
+        }
+        .codec-test.supported .codec-status {
+            background: #10B981;
+            color: white;
+        }
+        .codec-test.not-supported .codec-status {
+            background: #DC2626;
+            color: white;
+        }
+        .selected-codec {
+            margin-top: 30px;
+            padding: 20px;
+            background: #EFF6FF;
+            border-radius: 8px;
+            border-left: 4px solid #3B82F6;
+        }
+        .selected-codec strong {
+            color: #1E40AF;
+        }
+        .browser-info {
+            margin-top: 30px;
+            padding: 15px;
+            background: #F3F4F6;
+            border-radius: 8px;
+            font-size: 13px;
+            color: #4B5563;
+        }
+        .browser-info div {
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>🎤 Teste de Suporte a Codecs de Áudio</h1>
+        <p class="subtitle">Verifica quais codecs de áudio o seu navegador suporta para gravação</p>
+
+        <div id="codec-list"></div>
+
+        <div class="selected-codec">
+            <strong>Codec Selecionado:</strong>
+            <div id="selected-codec"></div>
+        </div>
+
+        <div class="browser-info">
+            <strong>Informações do Navegador:</strong>
+            <div id="browser-info"></div>
+        </div>
+    </div>
+
+    <script>
+        // Lista de codecs para testar (mesma ordem do código)
+        const codecs = [
+            'audio/webm;codecs=opus',
+            'audio/webm;codecs=pcm',
+            'audio/webm',
+            'audio/ogg;codecs=opus',
+            'audio/mp4',
+            'audio/mp4;codecs=mp4a.40.2',
+            'audio/mpeg',
+            'audio/wav',
+            'audio/x-wav'
+        ];
+
+        const codecListEl = document.getElementById('codec-list');
+        const selectedCodecEl = document.getElementById('selected-codec');
+        const browserInfoEl = document.getElementById('browser-info');
+
+        let selectedCodec = null;
+
+        // Testar cada codec
+        codecs.forEach(codec => {
+            const isSupported = MediaRecorder.isTypeSupported(codec);
+
+            // Se ainda não selecionamos um codec e este é suportado, selecionar
+            if (!selectedCodec && isSupported && codec.includes('webm')) {
+                selectedCodec = codec;
+            }
+
+            const codecDiv = document.createElement('div');
+            codecDiv.className = `codec-test ${isSupported ? 'supported' : 'not-supported'}`;
+            codecDiv.innerHTML = `
+                <span class="codec-name">${codec}</span>
+                <span class="codec-status">${isSupported ? '✓ Suportado' : '✗ Não Suportado'}</span>
+            `;
+            codecListEl.appendChild(codecDiv);
+        });
+
+        // Mostrar codec selecionado
+        if (selectedCodec) {
+            selectedCodecEl.innerHTML = `
+                <code style="background: #DBEAFE; padding: 4px 8px; border-radius: 4px; color: #1E40AF;">
+                    ${selectedCodec}
+                </code>
+                <div style="margin-top: 10px; font-size: 13px; color: #374151;">
+                    ✅ Este codec será usado pelo widget de gravação de áudio
+                </div>
+            `;
+        } else {
+            selectedCodecEl.innerHTML = `
+                <div style="color: #991B1B;">
+                    ⚠️ Nenhum codec WebM suportado - o navegador escolherá automaticamente
+                </div>
+            `;
+        }
+
+        // Informações do navegador
+        browserInfoEl.innerHTML = `
+            <div><strong>User Agent:</strong> ${navigator.userAgent}</div>
+            <div><strong>Platform:</strong> ${navigator.platform}</div>
+            <div><strong>MediaRecorder disponível:</strong> ${typeof MediaRecorder !== 'undefined' ? '✅ Sim' : '❌ Não'}</div>
+            <div><strong>AudioContext disponível:</strong> ${typeof AudioContext !== 'undefined' || typeof webkitAudioContext !== 'undefined' ? '✅ Sim' : '❌ Não'}</div>
+        `;
+
+        // Log para console
+        console.log('=== TESTE DE CODECS DE ÁUDIO ===');
+        console.log('');
+        codecs.forEach(codec => {
+            const isSupported = MediaRecorder.isTypeSupported(codec);
+            console.log(`${isSupported ? '✅' : '❌'} ${codec}`);
+        });
+        console.log('');
+        console.log('Codec selecionado:', selectedCodec || 'Padrão do navegador');
+        console.log('');
+        console.log('=== FIM DO TESTE ===');
+    </script>
+</body>
+</html>
