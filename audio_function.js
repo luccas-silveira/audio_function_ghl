@@ -6,12 +6,31 @@ if(window.__mugcarAudioRecorderInstalled) return;
 window.__mugcarAudioRecorderInstalled = true;
 
 // ---------- MULTI-SUBCONTA CONFIG ----------
+// Configs hardcoded (fallback)
 const LOCATION_CONFIG = {
     'Xb9gDxwxYhdqtprGcb5E': { name:'ZOI', pitToken:'pit-16d5abcd-16da-4638-81d5-0044a75b6578' },
     'cgrcdDk6fuaoP5KQ7scA': { name:'TOPCAR', pitToken:'pit-4b17f875-56b3-4ac8-b39c-5f639d6ad1a4' },
     'EJoBWKAGbBtYNTMkbLXD': { name:'MUGCAR', pitToken:'pit-d99a1f2a-0b59-42ef-95b7-ec0ef2260940' },
     'Wc3wencAfbxKbynASybx': { name:'CONSOLATIO', pitToken:'pit-c00efa97-cda5-46f7-8f8f-bc3dc9c154b7' }
 };
+
+// URL da API de configuração
+const CONFIG_API_URL = 'https://appzoi.com/zoi-audio/api/config';
+
+// Carregar configs remotas e mesclar com hardcoded
+(async function loadRemoteConfig() {
+    try {
+        const res = await fetch(CONFIG_API_URL);
+        if (res.ok) {
+            const remoteConfig = await res.json();
+            Object.keys(remoteConfig).forEach(id => {
+                LOCATION_CONFIG[id] = remoteConfig[id];
+            });
+        }
+    } catch (e) {
+        // Silencioso - usa apenas configs hardcoded
+    }
+})();
 
 // ---------- CONFIG ----------
 const XPATH_CONTAINER = '//*[@id="composer-textarea"]/div/div/div[4]';
@@ -1335,10 +1354,7 @@ function showSupportRequestModal() {
 
     const { LOCATION_ID } = extractIdsFromPath();
     const locationConfig = LOCATION_ID ? LOCATION_CONFIG[LOCATION_ID] : null;
-    const supportRequestConfigured = isSupportRequestConfigured();
-    const supportWarning = supportRequestConfigured
-        ? ''
-        : '<div class="audio-support-warning" role="status">Envio indisponível no momento. Contate a equipe de suporte para habilitar o recebimento.</div>';
+    const supportWarning = '';
 
     const modal = document.createElement('div');
     modal.id = 'audio-support-request-modal';
@@ -1361,27 +1377,15 @@ function showSupportRequestModal() {
             <form id="audio-support-request-form" class="audio-support-form">
                 <label class="audio-support-label">
                     Location ID
-                    <input class="audio-support-input" type="text" name="locationId" value="${LOCATION_ID || ''}" placeholder="Ex: Xb9gDxwxYhdqtprGcb5E">
+                    <input class="audio-support-input" type="text" name="locationId" value="${LOCATION_ID || ''}" placeholder="Ex: Xb9gDxwxYhdqtprGcb5E" required>
                 </label>
                 <label class="audio-support-label">
-                    Unidade/Empresa
-                    <input class="audio-support-input" type="text" name="accountName" value="${locationConfig ? locationConfig.name : ''}" placeholder="Ex: ZOI">
+                    Unidade/Empresa (name)
+                    <input class="audio-support-input" type="text" name="accountName" value="${locationConfig ? locationConfig.name : ''}" placeholder="Ex: ZOI" required>
                 </label>
                 <label class="audio-support-label">
-                    Nome
-                    <input class="audio-support-input" type="text" name="contactName" autocomplete="name" required placeholder="Seu nome">
-                </label>
-                <label class="audio-support-label">
-                    Email
-                    <input class="audio-support-input" type="email" name="email" autocomplete="email" required placeholder="seu@email.com">
-                </label>
-                <label class="audio-support-label">
-                    Telefone
-                    <input class="audio-support-input" type="tel" name="phone" autocomplete="tel" placeholder="(00) 00000-0000">
-                </label>
-                <label class="audio-support-label">
-                    Observações
-                    <textarea class="audio-support-textarea" name="notes" placeholder="Informações adicionais"></textarea>
+                    PIT Token
+                    <input class="audio-support-input" type="text" name="pitToken" value="${locationConfig ? locationConfig.pitToken : ''}" placeholder="Ex: pit-16d5abcd-16da-4638-81d5-0044a75b6578" required>
                 </label>
                 <div class="audio-modal-actions">
                     <button class="audio-btn audio-btn-secondary" type="button" id="audio-support-cancel-btn">Cancelar</button>
@@ -1415,36 +1419,41 @@ function showSupportRequestModal() {
     async function handleSubmit(e) {
         e.preventDefault();
 
-        if (!isSupportRequestConfigured()) {
-            showToast('Envio indisponível. Contate a equipe de suporte.', 'error', 5000);
+        const formData = new FormData(form);
+        const locationId = (formData.get('locationId') || '').toString().trim();
+        const accountName = (formData.get('accountName') || '').toString().trim();
+        const pitToken = (formData.get('pitToken') || '').toString().trim();
+
+        if (!locationId || !accountName || !pitToken) {
+            showToast('Preencha todos os campos.', 'error', 3000);
             return;
         }
-
-        const formData = new FormData(form);
-        const payload = {
-            source: 'audio-widget',
-            locationId: (formData.get('locationId') || '').toString().trim() || null,
-            accountName: (formData.get('accountName') || '').toString().trim() || null,
-            contactName: (formData.get('contactName') || '').toString().trim() || null,
-            email: (formData.get('email') || '').toString().trim() || null,
-            phone: (formData.get('phone') || '').toString().trim() || null,
-            notes: (formData.get('notes') || '').toString().trim() || null,
-            pageUrl: window.location.href,
-            userAgent: navigator.userAgent,
-            timestamp: new Date().toISOString()
-        };
 
         submitBtn.disabled = true;
         submitBtn.classList.add('loading');
         submitBtn.innerHTML = '';
 
         try {
-            await sendSupportRequest(payload);
-            showToast('Solicitação enviada com sucesso.', 'success', 4000);
+            // Salvar no servidor (persiste para todos os usuários)
+            const res = await fetch(CONFIG_API_URL, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ locationId, name: accountName, pitToken })
+            });
+
+            if (!res.ok) {
+                const err = await res.json().catch(() => ({}));
+                throw new Error(err.error || 'Falha ao salvar');
+            }
+
+            // Atualizar config local também
+            LOCATION_CONFIG[locationId] = { name: accountName, pitToken: pitToken };
+
+            showToast(`Location "${accountName}" cadastrada com sucesso!`, 'success', 4000);
             closeModal();
         } catch (err) {
-            console.error('[Support Request] Erro ao enviar solicitação:', err);
-            showToast('Não foi possível enviar a solicitação. Contate o suporte.', 'error', 5000);
+            console.error('[Config] Erro ao cadastrar:', err);
+            showToast('Erro ao cadastrar: ' + err.message, 'error', 5000);
         } finally {
             submitBtn.disabled = false;
             submitBtn.classList.remove('loading');
@@ -1468,10 +1477,7 @@ function showSupportRequestModal() {
     form.addEventListener('submit', handleSubmit);
     document.addEventListener('keydown', escHandler);
 
-    if (!supportRequestConfigured) {
-        submitBtn.disabled = true;
-        submitBtn.title = 'Envio indisponível no momento.';
-    }
+    // Botão sempre habilitado - cadastro funciona localmente em memória
 
     const firstInput = form.querySelector('input, textarea, button');
     if (firstInput) {
